@@ -28,7 +28,7 @@
         <Grid.RenderTransform>
             <TranslateTransform x:Name="WindowAnimationLayerTransform" Y="20" />
         </Grid.RenderTransform>
-        <materialDesign:Card Background="{DynamicResource MaterialDesign.Brush.Background}"
+        <materialDesign:Card Background="{DynamicResource App.Brush.WindowBackground}"
                              BorderBrush="{DynamicResource App.Brush.BorderStrong}"
                              BorderThickness="1"
                              UniformCornerRadius="{StaticResource App.RadiusValue.Dialog}"

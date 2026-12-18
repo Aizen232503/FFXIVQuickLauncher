@@ -10,7 +10,7 @@
     Title="账号信息"
     Width="620"
     SizeToContent="Height"
-    Background="{DynamicResource MaterialDesign.Brush.Background}"
+    Background="{DynamicResource App.Brush.WindowBackground}"
     Icon="{DynamicResource App.Image.Logo}"
     ResizeMode="NoResize"
     TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"

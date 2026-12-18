@@ -1,6 +1,8 @@
+using System.IO;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Serilog;
+using XIVLauncher.Core;
 using XIVLauncher.Settings;
 using XIVLauncher.Themes;
 
@@ -12,13 +14,16 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
     private const string LOW_CONTRAST_WARNING_MESSAGE = "主题色与界面底色接近";
 
     private readonly ISettingsStore settingsStore;
-    private bool isSyncing;
-    private bool hasCustomDraft;
-    private string? parsedCustomHex;
+    private readonly AppPaths       appPaths;
+    private          bool           isSyncing;
+    private          bool           hasCustomDraft;
+    private          string?        parsedCustomHex;
+    private          string?        draftBackgroundImagePath;
 
-    public AppearancePanelViewModel(ISettingsStore settingsStore)
+    public AppearancePanelViewModel(ISettingsStore settingsStore, AppPaths appPaths)
     {
         this.settingsStore = settingsStore;
+        this.appPaths      = appPaths;
 
         SyncFromSettings();
     }
@@ -93,6 +98,59 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSaveError))]
     public partial string SaveErrorMessage { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBackgroundThumbnail))]
+    public partial ImageSource? BackgroundPreviewThumbnail { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BackgroundOpacityPercentText), nameof(HasChanges), nameof(CanSave))]
+    public partial int BackgroundOpacityPercent { get; set; } = ToPercent(UISettings.DEFAULT_BACKGROUND_OPACITY);
+
+    partial void OnBackgroundOpacityPercentChanged(int value)
+    {
+        if (isSyncing)
+            return;
+
+        SaveErrorMessage = string.Empty;
+        PreviewDraft();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardOpacityPercentText), nameof(HasChanges), nameof(CanSave))]
+    public partial int CardOpacityPercent { get; set; } = ToPercent(UISettings.DEFAULT_CARD_OPACITY);
+
+    partial void OnCardOpacityPercentChanged(int value)
+    {
+        if (isSyncing)
+            return;
+
+        SaveErrorMessage = string.Empty;
+        PreviewDraft();
+    }
+
+    public bool HasBackgroundImage => !string.IsNullOrWhiteSpace(draftBackgroundImagePath);
+
+    public bool HasBackgroundThumbnail => BackgroundPreviewThumbnail != null;
+
+    public string BackgroundDisplayName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(draftBackgroundImagePath))
+                return "未设置背景图";
+
+            var resolved = ThemeBackgroundImageHelper.ResolveImagePath(draftBackgroundImagePath, appPaths.RoamingPath);
+            if (resolved == null || !File.Exists(resolved))
+                return "背景图片已失效";
+
+            return Path.GetFileName(resolved);
+        }
+    }
+
+    public string BackgroundOpacityPercentText => $"{BackgroundOpacityPercent}%";
+
+    public string CardOpacityPercentText => $"{CardOpacityPercent}%";
+
     public bool HasColorCodeError => SelectedThemeAccent == ThemeAccent.Custom && parsedCustomHex == null;
 
     public string ColorCodeErrorMessage => HasColorCodeError ? INVALID_COLOR_CODE_MESSAGE : string.Empty;
@@ -114,11 +172,18 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
             if (SelectedAppearanceMode != saved.AppearanceMode || SelectedThemeAccent != saved.Accent)
                 return true;
 
-            if (SelectedThemeAccent != ThemeAccent.Custom)
-                return false;
+            if (SelectedThemeAccent == ThemeAccent.Custom &&
+                (parsedCustomHex == null || !string.Equals(parsedCustomHex, saved.CustomAccentColor, StringComparison.Ordinal)))
+                return true;
 
-            return parsedCustomHex == null ||
-                   !string.Equals(parsedCustomHex, saved.CustomAccentColor, StringComparison.Ordinal);
+            var savedBgPath = string.IsNullOrWhiteSpace(saved.BackgroundImagePath) ? null : saved.BackgroundImagePath.Trim();
+            if (!string.Equals(draftBackgroundImagePath, savedBgPath, StringComparison.Ordinal))
+                return true;
+
+            var savedBgPercent   = ToPercent(UISettings.ClampBackgroundOpacity(saved.BackgroundOpacity));
+            var savedCardPercent = ToPercent(UISettings.ClampCardOpacity(saved.CardOpacity));
+            return BackgroundOpacityPercent != savedBgPercent ||
+                   CardOpacityPercent       != savedCardPercent;
         }
     }
 
@@ -227,12 +292,27 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
             }
         }
 
-        var targetMode      = SelectedAppearanceMode;
-        var targetAccent    = SelectedThemeAccent;
-        var targetCustomHex = targetAccent == ThemeAccent.Custom ? parsedCustomHex : settingsStore.Settings.UI.CustomAccentColor;
+        var targetMode        = SelectedAppearanceMode;
+        var targetAccent      = SelectedThemeAccent;
+        var targetCustomHex   = targetAccent == ThemeAccent.Custom ? parsedCustomHex : settingsStore.Settings.UI.CustomAccentColor;
+        var targetBgOpacity   = UISettings.ClampBackgroundOpacity(BackgroundOpacityPercent / 100.0);
+        var targetCardOpacity = UISettings.ClampCardOpacity(CardOpacityPercent / 100.0);
+
+        string? persistedBgPath;
 
         try
         {
+            var savedBgPath = string.IsNullOrWhiteSpace(settingsStore.Settings.UI.BackgroundImagePath)
+                ? null
+                : settingsStore.Settings.UI.BackgroundImagePath.Trim();
+
+            if (string.IsNullOrWhiteSpace(draftBackgroundImagePath))
+                persistedBgPath = null;
+            else if (string.Equals(draftBackgroundImagePath, savedBgPath, StringComparison.Ordinal))
+                persistedBgPath = savedBgPath;
+            else
+                persistedBgPath = ThemeBackgroundImageHelper.SaveManagedCopy(draftBackgroundImagePath, appPaths.RoamingPath, cleanupOldFiles: false);
+
             settingsStore.Update(settings =>
             {
                 settings.UI.AppearanceMode = targetMode;
@@ -240,6 +320,10 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
 
                 if (targetAccent == ThemeAccent.Custom && targetCustomHex != null)
                     settings.UI.CustomAccentColor = targetCustomHex;
+
+                settings.UI.BackgroundImagePath = persistedBgPath;
+                settings.UI.BackgroundOpacity   = targetBgOpacity;
+                settings.UI.CardOpacity         = targetCardOpacity;
             });
         }
         catch (Exception ex)
@@ -249,7 +333,18 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
             return false;
         }
 
-        ThemeManager.Apply(targetMode, targetAccent, settingsStore.Settings.UI.CustomAccentColor);
+        ThemeBackgroundImageHelper.CleanupManagedImages(appPaths.RoamingPath, persistedBgPath);
+        draftBackgroundImagePath = persistedBgPath;
+        RefreshBackgroundState();
+
+        var updated = settingsStore.Settings.UI;
+        ThemeManager.Apply(
+            targetMode,
+            targetAccent,
+            updated.CustomAccentColor,
+            updated.BackgroundImagePath,
+            updated.BackgroundOpacity,
+            updated.CardOpacity);
         NotifyValidationAndSaveState();
         return true;
     }
@@ -260,7 +355,43 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
         SyncFromSettings();
 
         var saved = settingsStore.Settings.UI;
-        ThemeManager.Apply(saved.AppearanceMode, saved.Accent, saved.CustomAccentColor);
+        ThemeManager.Apply(
+            saved.AppearanceMode,
+            saved.Accent,
+            saved.CustomAccentColor,
+            saved.BackgroundImagePath,
+            saved.BackgroundOpacity,
+            saved.CardOpacity);
+    }
+
+    public void SelectBackgroundImage(string filePath)
+    {
+        SaveErrorMessage = string.Empty;
+
+        try
+        {
+            var preview = ThemeBackgroundImageHelper.LoadBitmap(filePath);
+            draftBackgroundImagePath   = filePath;
+            BackgroundPreviewThumbnail = preview;
+            RefreshBackgroundState();
+            PreviewDraft();
+            NotifyValidationAndSaveState();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "预览背景图片失败: {Path}", filePath);
+            SaveErrorMessage = "无法加载所选图片，请确认文件未损坏且为常见图片格式。";
+        }
+    }
+
+    public void ClearBackgroundImage()
+    {
+        SaveErrorMessage           = string.Empty;
+        draftBackgroundImagePath   = null;
+        BackgroundPreviewThumbnail = null;
+        RefreshBackgroundState();
+        PreviewDraft();
+        NotifyValidationAndSaveState();
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
@@ -297,6 +428,13 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
                 hasCustomDraft         = false;
             }
 
+            draftBackgroundImagePath = string.IsNullOrWhiteSpace(ui.BackgroundImagePath)
+                ? null
+                : ui.BackgroundImagePath.Trim();
+            BackgroundOpacityPercent   = ToPercent(UISettings.ClampBackgroundOpacity(ui.BackgroundOpacity));
+            CardOpacityPercent         = ToPercent(UISettings.ClampCardOpacity(ui.CardOpacity));
+            BackgroundPreviewThumbnail = LoadPreviewThumbnail(draftBackgroundImagePath);
+
             SaveErrorMessage = string.Empty;
         }
         finally
@@ -304,6 +442,7 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
             isSyncing = false;
         }
 
+        RefreshBackgroundState();
         NotifyValidationAndSaveState();
     }
 
@@ -365,10 +504,42 @@ internal sealed partial class AppearancePanelViewModel : ObservableObject
     }
 
     private void PreviewDraft() =>
-        ThemeManager.Apply(SelectedAppearanceMode, SelectedThemeAccent, GetPreviewCustomHex());
+        ThemeManager.Apply(
+            SelectedAppearanceMode,
+            SelectedThemeAccent,
+            GetPreviewCustomHex(),
+            draftBackgroundImagePath,
+            BackgroundOpacityPercent / 100.0,
+            CardOpacityPercent / 100.0);
 
     private string? GetPreviewCustomHex() =>
-        SelectedThemeAccent == ThemeAccent.Custom ?
-            parsedCustomHex ?? ThemeManager.FormatColorCode(CustomAccentColorValue) :
-            settingsStore.Settings.UI.CustomAccentColor;
+        SelectedThemeAccent == ThemeAccent.Custom
+            ? parsedCustomHex ?? ThemeManager.FormatColorCode(CustomAccentColorValue)
+            : settingsStore.Settings.UI.CustomAccentColor;
+
+    private void RefreshBackgroundState()
+    {
+        OnPropertyChanged(nameof(HasBackgroundImage));
+        OnPropertyChanged(nameof(HasBackgroundThumbnail));
+        OnPropertyChanged(nameof(BackgroundDisplayName));
+    }
+
+    private ImageSource? LoadPreviewThumbnail(string? configuredPath)
+    {
+        var resolved = ThemeBackgroundImageHelper.ResolveImagePath(configuredPath, appPaths.RoamingPath);
+        if (resolved == null || !File.Exists(resolved))
+            return null;
+
+        try
+        {
+            return ThemeBackgroundImageHelper.LoadBitmap(resolved);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static int ToPercent(double value) =>
+        (int)Math.Round(value * 100.0);
 }

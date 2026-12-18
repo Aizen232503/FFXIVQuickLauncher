@@ -16,7 +16,7 @@
     MinHeight="600"
     WindowStartupLocation="CenterOwner"
     Icon="{DynamicResource App.Image.Logo}"
-    Background="{DynamicResource MaterialDesign.Brush.Background}"
+    Background="{DynamicResource App.Brush.WindowBackground}"
     d:DataContext="{d:DesignInstance viewModel:SettingsWindowViewModel}"
     TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
     mc:Ignorable="d">
@@ -183,7 +183,7 @@
         </Style>
         <Style x:Key="SettingCardStyle" TargetType="materialDesign:Card"
                BasedOn="{StaticResource MaterialDesignElevatedCard}">
-            <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Surface}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.PanelSurface}" />
             <Setter Property="Margin" Value="0,0,0,24" />
             <Setter Property="Padding" Value="18" />
             <Setter Property="UniformCornerRadius" Value="{StaticResource App.RadiusValue.Card}" />
@@ -274,7 +274,7 @@
         <components:TitleBar Grid.Row="0" Grid.ColumnSpan="2" />
 
         <Border Grid.Row="1" Grid.Column="0"
-                Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                Background="{DynamicResource App.Brush.PanelSurface}"
                 BorderBrush="{DynamicResource App.Brush.Divider}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>

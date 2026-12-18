@@ -17,7 +17,7 @@
     ResizeMode="NoResize"
     SizeToContent="Height"
     TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-    Background="{DynamicResource MaterialDesign.Brush.Background}"
+    Background="{DynamicResource App.Brush.WindowBackground}"
     TextElement.FontWeight="Regular"
     TextElement.FontSize="14"
     Topmost="True" d:DataContext="{d:DesignInstance viewModel:ChangeLogWindowViewModel}">
@@ -46,7 +46,7 @@
                 </Grid.ColumnDefinitions>
 
                 <Border Width="48" Height="48" CornerRadius="{StaticResource App.Radius.Card}" VerticalAlignment="Center"
-                        Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                        Background="{DynamicResource App.Brush.PanelSurface}"
                         BorderBrush="{DynamicResource App.Brush.Border}" BorderThickness="1">
                     <Image Source="{DynamicResource App.Image.Logo}" Width="28" Height="28"
                            RenderOptions.BitmapScalingMode="HighQuality" />
@@ -71,7 +71,7 @@
             <!-- 日志内容卡片 -->
             <Grid Grid.Row="1">
                 <materialDesign:Card UniformCornerRadius="{StaticResource App.RadiusValue.Card}" ClipContent="True"
-                                     Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                                     Background="{DynamicResource App.Brush.PanelSurface}"
                                      materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}">
                     <mdxaml:MarkdownScrollViewer x:Name="ChangeLogText"
                                                  MaxHeight="420"

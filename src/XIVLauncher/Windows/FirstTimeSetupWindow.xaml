@@ -10,7 +10,7 @@
     Title="欢迎使用 XIVLauncherCN"
     Width="780"
     Height="690"
-    Background="{DynamicResource MaterialDesign.Brush.Background}"
+    Background="{DynamicResource App.Brush.WindowBackground}"
     Icon="{DynamicResource App.Image.Logo}"
     ResizeMode="NoResize"
     TextElement.FontSize="14"
@@ -39,7 +39,7 @@
 
             <Style x:Key="SetupPanel" TargetType="Border">
                 <Setter Property="Padding" Value="22" />
-                <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Surface}" />
+                <Setter Property="Background" Value="{DynamicResource App.Brush.PanelSurface}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Border}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="{StaticResource App.Radius.Card}" />
@@ -62,7 +62,7 @@
             </Grid.ColumnDefinitions>
 
         <Border
-            Background="{DynamicResource MaterialDesign.Brush.Surface}"
+            Background="{DynamicResource App.Brush.PanelSurface}"
             BorderBrush="{DynamicResource App.Brush.Divider}"
             BorderThickness="0,0,1,0">
             <Grid Margin="28,30,24,26">

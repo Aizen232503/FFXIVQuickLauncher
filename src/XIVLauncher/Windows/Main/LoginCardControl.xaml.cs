@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using XIVLauncher.Settings;
 using XIVLauncher.Windows.ViewModel.Main;
 using XIVLauncher.Windows.ViewModel.Main.Models;
@@ -45,6 +46,8 @@ public partial class LoginCardControl
 
     private DateTime appearancePopupClosedAt;
     private bool     appearanceOpenedByKeyboard;
+    private bool     isSelectingBackgroundImage;
+    private bool     isResumingAfterFilePick;
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
@@ -108,7 +111,10 @@ public partial class LoginCardControl
         EventArgs e
     )
     {
-        ViewModel?.Appearance.BeginEdit();
+        if (isResumingAfterFilePick)
+            isResumingAfterFilePick = false;
+        else
+            ViewModel?.Appearance.BeginEdit();
 
         if (appearanceOpenedByKeyboard)
         {
@@ -148,11 +154,53 @@ public partial class LoginCardControl
     )
     {
         appearancePopupClosedAt = DateTime.Now;
+
+        if (isSelectingBackgroundImage)
+            return;
+
         ViewModel?.Appearance.DiscardAndRestore();
 
         if (!appearanceOpenedByKeyboard && AppearanceButton.IsKeyboardFocused)
             Keyboard.ClearFocus();
     }
+
+    private void SelectBackgroundImageButton_OnClick
+    (
+        object          sender,
+        RoutedEventArgs e
+    )
+    {
+        isSelectingBackgroundImage = true;
+        try
+        {
+            AppearancePopup.IsOpen = false;
+
+            var dialog = new OpenFileDialog
+            {
+                Title           = "选择背景图片",
+                CheckFileExists = true,
+                Multiselect     = false,
+                Filter          = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|所有文件|*.*"
+            };
+
+            var owner = Window.GetWindow(this);
+            if (dialog.ShowDialog(owner) == true)
+                ViewModel?.Appearance.SelectBackgroundImage(dialog.FileName);
+        }
+        finally
+        {
+            isSelectingBackgroundImage = false;
+            isResumingAfterFilePick    = true;
+            AppearancePopup.IsOpen     = true;
+        }
+    }
+
+    private void ClearBackgroundImageButton_OnClick
+    (
+        object          sender,
+        RoutedEventArgs e
+    ) =>
+        ViewModel?.Appearance.ClearBackgroundImage();
 
     private void AppearanceSaveButton_OnClick
     (

@@ -28,6 +28,10 @@ public static class ThemeManager
 
     private static readonly Color DarkBackgroundReference  = Color.FromRgb(0x30, 0x30, 0x30);
     private static readonly Color LightBackgroundReference = Color.FromRgb(0xFA, 0xFA, 0xFA);
+    private static readonly Color DarkCardReference        = Color.FromRgb(0x42, 0x42, 0x42);
+    private static readonly Color LightCardReference       = Color.FromRgb(0xFF, 0xFF, 0xFF);
+    private static readonly Color DarkPanelReference       = Color.FromRgb(0x38, 0x38, 0x38);
+    private static readonly Color LightPanelReference      = Color.FromRgb(0xFF, 0xFF, 0xFF);
     private static readonly Color DarkOnAccentForeground   = Color.FromRgb(0x1F, 0x1F, 0x1F);
 
     public static Color DefaultCustomAccentColor { get; } = Color.FromRgb(0x26, 0xA6, 0x9A);
@@ -38,18 +42,25 @@ public static class ThemeManager
 
     private static readonly Dictionary<(bool IsDark, ThemeAccent Accent), BitmapSource> PresetLogoCache = [];
 
-    private static (bool IsDark, Color Color, BitmapSource Bitmap)? lastCustomLogo;
+    private static (bool IsDark, Color Color, BitmapSource Bitmap)?                         lastCustomLogo;
+    private static (string Path, DateTime LastWriteUtc, long Length, BitmapSource Bitmap)? cachedBackground;
+    private static string?                                                                 lastFailedBackgroundPath;
 
     private static ResourceDictionary? accentDictionary;
+    private static ResourceDictionary? surfaceDictionary;
     private static Dispatcher?         uiDispatcher;
+    private static string?             roamingPath;
     private static bool                isSystemThemeSubscribed;
     private static volatile bool       isShuttingDown;
     private static bool                hasAppliedTheme;
 
-    private static volatile AppearanceMode currentMode              = AppearanceMode.Dark;
-    private static volatile bool           isDarkTheme              = true;
-    private static volatile ThemeAccent    currentAccent            = ThemeAccent.Orange;
+    private static volatile AppearanceMode currentMode                = AppearanceMode.Dark;
+    private static volatile bool           isDarkTheme                = true;
+    private static volatile ThemeAccent    currentAccent              = ThemeAccent.Orange;
     private static volatile string?        currentCustomAccentColor;
+    private static volatile string?        currentBackgroundImagePath;
+    private static double                  currentBackgroundOpacity   = UISettings.DEFAULT_BACKGROUND_OPACITY;
+    private static double                  currentCardOpacity         = UISettings.DEFAULT_CARD_OPACITY;
 
     public static AppearanceMode CurrentMode => currentMode;
 
@@ -65,25 +76,39 @@ public static class ThemeManager
 
     public static event EventHandler? ThemeChanged;
 
-    public static void Apply
-    (
-        AppearanceMode mode              = AppearanceMode.Dark,
-        ThemeAccent    accent            = ThemeAccent.Orange,
-        string?        customAccentColor = null
-    )
+    public static void ConfigureRoamingPath(string path) =>
+        roamingPath = path;
+
+    public static void Apply(
+        AppearanceMode mode                = AppearanceMode.Dark,
+        ThemeAccent    accent              = ThemeAccent.Orange,
+        string?        customAccentColor   = null,
+        string?        backgroundImagePath = null,
+        double         backgroundOpacity   = UISettings.DEFAULT_BACKGROUND_OPACITY,
+        double         cardOpacity         = UISettings.DEFAULT_CARD_OPACITY)
     {
         var hasCustomColor        = TryParseColor(customAccentColor, out var parsedHex, out var parsedCustomColor);
         var normalizedCustomColor = hasCustomColor ? parsedHex : null;
         var isDark                = ResolveIsDark(mode);
         var primaryColor          = ResolveAccentColor(isDark, accent, hasCustomColor ? parsedCustomColor : null);
         var customSwatchColor     = hasCustomColor ? parsedCustomColor : DefaultCustomAccentColor;
+        var normalizedBgPath      = string.IsNullOrWhiteSpace(backgroundImagePath) ? null : backgroundImagePath.Trim();
+        var clampedBgOpacity      = UISettings.ClampBackgroundOpacity(backgroundOpacity);
+        var clampedCardOpacity    = UISettings.ClampCardOpacity(cardOpacity);
 
-        if (hasAppliedTheme &&
-            currentMode == mode &&
-            isDarkTheme == isDark &&
-            currentAccent == accent &&
-            CurrentAccentColor == primaryColor &&
-            string.Equals(currentCustomAccentColor, normalizedCustomColor, StringComparison.Ordinal))
+        var isPaletteChanged = !hasAppliedTheme ||
+                               currentMode != mode ||
+                               isDarkTheme != isDark ||
+                               currentAccent != accent ||
+                               CurrentAccentColor != primaryColor ||
+                               !string.Equals(currentCustomAccentColor, normalizedCustomColor, StringComparison.Ordinal);
+
+        var isSurfaceChanged = isPaletteChanged ||
+                               !string.Equals(currentBackgroundImagePath, normalizedBgPath, StringComparison.Ordinal) ||
+                               Math.Abs(currentBackgroundOpacity - clampedBgOpacity) > 0.0001 ||
+                               Math.Abs(currentCardOpacity - clampedCardOpacity) > 0.0001;
+
+        if (!isPaletteChanged && !isSurfaceChanged)
             return;
 
         var isDarkModeChanged = !hasAppliedTheme || isDarkTheme != isDark;
@@ -98,41 +123,54 @@ public static class ThemeManager
                 isSystemThemeSubscribed             = true;
             }
 
-            if (isDarkModeChanged)
-                ApplyBaseResourceDictionary(isDark);
-
-            var theme = PaletteHelper.GetTheme();
-            theme.SetBaseTheme(isDark ? BaseTheme.Dark : BaseTheme.Light);
-            theme.SetPrimaryColor(primaryColor);
-            theme.SetSecondaryColor(primaryColor);
-
-            if (accent == ThemeAccent.Custom)
-                theme.PrimaryMid = new ColorPair(primaryColor, GetContrastingForeground(primaryColor));
-            else if (!isDark)
-                theme.PrimaryMid = new ColorPair(primaryColor, Colors.White);
-
-            PaletteHelper.SetTheme(theme);
-
-            var logo = GetOrCreateLogo(isDark, accent, primaryColor);
-            CurrentLogo = logo;
-
-            ApplyAccentDictionary(isDark, primaryColor, customSwatchColor, logo);
-
-            if (isDarkModeChanged)
+            if (isPaletteChanged)
             {
-                foreach (var window in WpfApplication.Current.Windows.OfType<ChromeWindow>())
-                    window.ApplyImmersiveDarkMode(isDark);
+                if (isDarkModeChanged)
+                    ApplyBaseResourceDictionary(isDark);
+
+                var theme = PaletteHelper.GetTheme();
+                theme.SetBaseTheme(isDark ? BaseTheme.Dark : BaseTheme.Light);
+                theme.SetPrimaryColor(primaryColor);
+                theme.SetSecondaryColor(primaryColor);
+
+                if (accent == ThemeAccent.Custom)
+                    theme.PrimaryMid = new ColorPair(primaryColor, GetContrastingForeground(primaryColor));
+                else if (!isDark)
+                    theme.PrimaryMid = new ColorPair(primaryColor, Colors.White);
+
+                PaletteHelper.SetTheme(theme);
+
+                var logo = GetOrCreateLogo(isDark, accent, primaryColor);
+                CurrentLogo = logo;
+
+                ApplyAccentDictionary(isDark, primaryColor, customSwatchColor, logo);
+
+                if (isDarkModeChanged)
+                {
+                    foreach (var window in WpfApplication.Current.Windows.OfType<ChromeWindow>())
+                        window.ApplyImmersiveDarkMode(isDark);
+                }
+            }
+
+            if (isSurfaceChanged)
+            {
+                var resolvedBgPath = ThemeBackgroundImageHelper.ResolveImagePath(normalizedBgPath, roamingPath);
+                ApplySurfaceDictionary(isDark, resolvedBgPath, clampedBgOpacity, clampedCardOpacity);
             }
         }
 
-        hasAppliedTheme          = true;
-        currentMode              = mode;
-        isDarkTheme              = isDark;
-        currentAccent            = accent;
-        currentCustomAccentColor = normalizedCustomColor;
-        CurrentAccentColor       = primaryColor;
+        hasAppliedTheme            = true;
+        currentMode                = mode;
+        isDarkTheme                = isDark;
+        currentAccent              = accent;
+        currentCustomAccentColor   = normalizedCustomColor;
+        CurrentAccentColor         = primaryColor;
+        currentBackgroundImagePath = normalizedBgPath;
+        currentBackgroundOpacity   = clampedBgOpacity;
+        currentCardOpacity         = clampedCardOpacity;
 
-        ThemeChanged?.Invoke(null, EventArgs.Empty);
+        if (isPaletteChanged)
+            ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
     public static void Shutdown()
@@ -211,7 +249,7 @@ public static class ThemeManager
             var nextIsDark = ResolveIsDark(AppearanceMode.System);
 
             if (nextIsDark != isDarkTheme)
-                Apply(currentMode, currentAccent, currentCustomAccentColor);
+                Apply(currentMode, currentAccent, currentCustomAccentColor, currentBackgroundImagePath, currentBackgroundOpacity, currentCardOpacity);
         });
     }
 
@@ -394,6 +432,117 @@ public static class ThemeManager
 
         mergedDictionaries.Add(nextDictionary);
         accentDictionary = nextDictionary;
+    }
+
+    private static void ApplySurfaceDictionary(bool isDark, string? resolvedBackgroundPath, double backgroundOpacity, double cardOpacity)
+    {
+        var windowBaseColor = ResolveResourceColor("MaterialDesign.Brush.Background", isDark ? DarkBackgroundReference : LightBackgroundReference);
+        var cardBaseColor   = ResolveResourceColor("MaterialDesign.Brush.Card.Background", isDark ? DarkCardReference : LightCardReference);
+        var panelBaseColor  = ResolveResourceColor("MaterialDesign.Brush.Surface", isDark ? DarkPanelReference : LightPanelReference);
+
+        var bitmap = GetOrLoadBackgroundBitmap(resolvedBackgroundPath);
+
+        Brush windowBackgroundBrush;
+
+        if (bitmap != null && backgroundOpacity > 0.001)
+        {
+            var rect        = new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight);
+            var baseLayer   = new GeometryDrawing(FreezeBrush(windowBaseColor), null, new RectangleGeometry(rect));
+            var imageGroup  = new DrawingGroup { Opacity = backgroundOpacity };
+            imageGroup.Children.Add(new ImageDrawing(bitmap, rect));
+
+            var rootGroup = new DrawingGroup();
+            rootGroup.Children.Add(baseLayer);
+            rootGroup.Children.Add(imageGroup);
+
+            var drawingBrush = new DrawingBrush(rootGroup)
+            {
+                Stretch    = Stretch.UniformToFill,
+                AlignmentX = AlignmentX.Center,
+                AlignmentY = AlignmentY.Center
+            };
+            RenderOptions.SetBitmapScalingMode(drawingBrush, BitmapScalingMode.HighQuality);
+            drawingBrush.Freeze();
+            windowBackgroundBrush = drawingBrush;
+        }
+        else
+        {
+            windowBackgroundBrush = FreezeBrush(windowBaseColor);
+        }
+
+        Brush cardSurfaceBrush;
+        Brush panelSurfaceBrush;
+
+        if (bitmap != null)
+        {
+            var alpha = (byte)Math.Round(cardOpacity * 255.0);
+            cardSurfaceBrush  = FreezeBrush(Color.FromArgb(alpha, cardBaseColor.R, cardBaseColor.G, cardBaseColor.B));
+            panelSurfaceBrush = FreezeBrush(Color.FromArgb(alpha, panelBaseColor.R, panelBaseColor.G, panelBaseColor.B));
+        }
+        else
+        {
+            cardSurfaceBrush  = FreezeBrush(cardBaseColor);
+            panelSurfaceBrush = FreezeBrush(panelBaseColor);
+        }
+
+        var mergedDictionaries = WpfApplication.Current.Resources.MergedDictionaries;
+        if (surfaceDictionary != null)
+            mergedDictionaries.Remove(surfaceDictionary);
+
+        var nextDictionary = new ResourceDictionary
+        {
+            ["App.Brush.WindowBackground"] = windowBackgroundBrush,
+            ["App.Brush.CardSurface"]      = cardSurfaceBrush,
+            ["App.Brush.PanelSurface"]     = panelSurfaceBrush
+        };
+
+        mergedDictionaries.Add(nextDictionary);
+        surfaceDictionary = nextDictionary;
+    }
+
+    private static Color ResolveResourceColor(string key, Color fallback) =>
+        WpfApplication.Current.TryFindResource(key) is SolidColorBrush brush ? brush.Color : fallback;
+
+    private static BitmapSource? GetOrLoadBackgroundBitmap(string? resolvedPath)
+    {
+        if (string.IsNullOrWhiteSpace(resolvedPath))
+        {
+            cachedBackground         = null;
+            lastFailedBackgroundPath = null;
+            return null;
+        }
+
+        try
+        {
+            var info = new FileInfo(resolvedPath);
+            if (!info.Exists)
+            {
+                cachedBackground = null;
+                return null;
+            }
+
+            if (cachedBackground is { } cached &&
+                string.Equals(cached.Path, resolvedPath, StringComparison.OrdinalIgnoreCase) &&
+                cached.LastWriteUtc == info.LastWriteTimeUtc &&
+                cached.Length == info.Length)
+                return cached.Bitmap;
+
+            var bitmap = ThemeBackgroundImageHelper.LoadBitmap(resolvedPath);
+            cachedBackground         = (resolvedPath, info.LastWriteTimeUtc, info.Length, bitmap);
+            lastFailedBackgroundPath = null;
+            return bitmap;
+        }
+        catch (Exception ex)
+        {
+            cachedBackground = null;
+            if (!string.Equals(lastFailedBackgroundPath, resolvedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                lastFailedBackgroundPath = resolvedPath;
+                Log.Warning(ex, "加载自定义背景图片失败: {Path}", resolvedPath);
+            }
+
+            return null;
+        }
     }
 
     private static SolidColorBrush FreezeBrush(Color color)

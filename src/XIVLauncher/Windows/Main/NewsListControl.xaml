@@ -337,10 +337,10 @@
             Margin="0"
             HorizontalAlignment="Stretch"
             VerticalAlignment="Stretch"
+            Background="{DynamicResource App.Brush.CardSurface}"
             UniformCornerRadius="{StaticResource App.RadiusValue.Card}"
             materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}"
             IsHitTestVisible="False" />
-
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

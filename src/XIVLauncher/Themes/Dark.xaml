@@ -4,6 +4,11 @@
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
                     mc:Ignorable="po">
 
+    <!-- 窗口与卡片表面默认兜底（运行时由 ThemeManager 动态覆盖） -->
+    <SolidColorBrush x:Key="App.Brush.WindowBackground" Color="#FF303030" po:Freeze="True" />
+    <SolidColorBrush x:Key="App.Brush.CardSurface" Color="#FF424242" po:Freeze="True" />
+    <SolidColorBrush x:Key="App.Brush.PanelSurface" Color="#FF383838" po:Freeze="True" />
+
     <!-- 中性表面、边框、分割线与交互态 -->
     <SolidColorBrush x:Key="App.Brush.Surface" Color="#0CFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="App.Brush.SurfaceSubtle" Color="#14FFFFFF" po:Freeze="True" />

@@ -30,7 +30,7 @@
 
     <Grid Margin="20,16,20,24">
         <materialDesign:Card x:Name="WindowAnimationLayer"
-                             Background="{DynamicResource MaterialDesign.Brush.Background}"
+                             Background="{DynamicResource App.Brush.WindowBackground}"
                              BorderBrush="{DynamicResource App.Brush.BorderStrong}"
                              BorderThickness="1"
                              UniformCornerRadius="{StaticResource App.RadiusValue.Dialog}"

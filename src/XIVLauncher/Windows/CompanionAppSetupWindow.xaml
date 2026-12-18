@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterScreen"
         Icon="{DynamicResource App.Image.Logo}" ResizeMode="NoResize"
         TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-        Background="{DynamicResource MaterialDesign.Brush.Background}"
+        Background="{DynamicResource App.Brush.WindowBackground}"
         d:DataContext="{d:DesignInstance viewModel:CompanionAppSetupWindowViewModel}">
 
     <components:ChromeWindow.Resources>

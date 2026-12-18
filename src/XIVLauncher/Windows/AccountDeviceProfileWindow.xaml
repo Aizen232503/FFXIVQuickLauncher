@@ -13,7 +13,7 @@
     SizeToContent="Height"
     MaxHeight="720"
     WindowStartupLocation="CenterOwner"
-    Background="{DynamicResource MaterialDesign.Brush.Background}"
+    Background="{DynamicResource App.Brush.WindowBackground}"
     TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
     TextElement.FontWeight="Regular"
     TextElement.FontSize="14"
@@ -126,7 +126,7 @@
                     <!-- 卡片 1：账号独立设置 -->
                     <Grid Margin="0,0,0,16" Visibility="{Binding AccountModeSectionVisibility}">
                         <materialDesign:Card UniformCornerRadius="{StaticResource App.RadiusValue.Card}" ClipContent="True"
-                                             Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                                             Background="{DynamicResource App.Brush.PanelSurface}"
                                              materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}">
                             <StackPanel Margin="24,20">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
@@ -166,7 +166,7 @@
                     <!-- 卡片 2：设备信息预设 -->
                     <Grid Margin="0,0,0,16">
                         <materialDesign:Card UniformCornerRadius="{StaticResource App.RadiusValue.Card}" ClipContent="True"
-                                             Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                                             Background="{DynamicResource App.Brush.PanelSurface}"
                                              materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}">
                             <StackPanel Margin="24,20">
                                 <Grid Margin="0,0,0,20">
@@ -239,7 +239,7 @@
                     <!-- 卡片 3：设备信息详情 -->
                     <Grid Margin="0,0,0,0">
                         <materialDesign:Card UniformCornerRadius="{StaticResource App.RadiusValue.Card}" ClipContent="True"
-                                             Background="{DynamicResource MaterialDesign.Brush.Surface}"
+                                             Background="{DynamicResource App.Brush.PanelSurface}"
                                              materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}">
                             <StackPanel Margin="24,20" IsEnabled="{Binding CanEditDeviceDetails}">
                                 <Grid Margin="0,0,0,20">

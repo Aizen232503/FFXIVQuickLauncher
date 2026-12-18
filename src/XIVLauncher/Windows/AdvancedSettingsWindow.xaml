@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterScreen"
         Icon="{DynamicResource App.Image.Logo}" ResizeMode="NoResize"
         TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-        Background="{DynamicResource MaterialDesign.Brush.Background}"
+        Background="{DynamicResource App.Brush.WindowBackground}"
         TextElement.FontWeight="Regular"
         TextElement.FontSize="14"
         d:DataContext="{d:DesignInstance viewModel:AdvancedSettingsViewModel}">
@@ -38,7 +38,8 @@
                                FontWeight="SemiBold" />
                 </StackPanel>
 
-                <materialDesign:Card UniformCornerRadius="{StaticResource App.RadiusValue.Card}"
+                <materialDesign:Card Background="{DynamicResource App.Brush.CardSurface}"
+                                     UniformCornerRadius="{StaticResource App.RadiusValue.Card}"
                                      BorderBrush="{DynamicResource App.Brush.Border}"
                                      BorderThickness="1"
                                      materialDesign:ElevationAssist.Elevation="{StaticResource App.Elevation.Card}"
